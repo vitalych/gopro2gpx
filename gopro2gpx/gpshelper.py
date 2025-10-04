@@ -1,5 +1,5 @@
 #
-# 17/02/2019 
+# 17/02/2019
 # Juan M. Casillas <juanm.casillas@gmail.com>
 # https://github.com/juanmcasillas/gopro2gpx.git
 #
@@ -35,7 +35,7 @@ def UTCTime(timedata):
     # time comes: 2014-05-30 20:11:27
     # should be formatted to 2014-05-30T20:11:17Z
     #
-    
+
     return timedata.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 def generate_GPX(points, trk_name="exercise"):
@@ -126,7 +126,7 @@ def generate_GPX(points, trk_name="exercise"):
 
 def generate_KML(gps_points):
     """
-    
+
     use this for color
     http://www.zonums.com/gmaps/kml_color/
 
@@ -135,7 +135,7 @@ def generate_KML(gps_points):
     kml_template = """<?xml version="1.0" encoding="UTF-8"?>
     <kml xmlns="http://www.opengis.net/kml/2.2"> <Document>
     <name>Demo</name>
-    <description>Description Demo</description> 
+    <description>Description Demo</description>
     <Style id="yellowLineGreenPoly">
         <LineStyle>
             <color>FF1400BE</color>
@@ -153,16 +153,16 @@ def generate_KML(gps_points):
             <extrude>1</extrude>
             <tessellate>1</tessellate>
             <altitudeMode>absolute</altitudeMode>
-            <coordinates> 
+            <coordinates>
                 %s
             </coordinates>
-        </LineString> 
+        </LineString>
     </Placemark>
     </Document>
     </kml>
     """
 
-    
+
     lines = []
     for p in gps_points:
         s = "%s,%s,%s" % (p.longitude, p.latitude, p.elevation)

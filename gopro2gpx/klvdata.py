@@ -20,7 +20,7 @@ class KLVData:
 
     def __init__(self, data, offset):
 
-        s  = struct.Struct(KLVData.binary_format) # unsigned bytes!
+        s = struct.Struct(KLVData.binary_format) # unsigned bytes!
         self.fourCC, self.type, self.size, self.repeat = s.unpack_from(data, offset=offset)
         self.fourCC = self.fourCC.decode()
 
@@ -31,7 +31,10 @@ class KLVData:
         # read now the data, in raw format
         self.rawdata = self.readRawData(data, offset)
         # process the label, if found
-        self.data = fourCC.Manage(self)
+        try:
+            self.data = fourCC.Manage(self)
+        except:
+            self.data = None
 
 
     def __str__(self):

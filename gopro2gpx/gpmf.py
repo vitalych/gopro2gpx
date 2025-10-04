@@ -93,22 +93,25 @@ class Parser:
         klvlist = []
 
         while offset < len(data):
-
-            klv = KLVData(data,offset)
-            if not klv.skip():
-                klvlist.append(klv)
-                if self.verbose == 3:
-                    print(klv)
-            else:
-                if klv: 
-                    print("Warning, skipping klv", klv)
+            try:
+                klv = KLVData(data,offset)
+                if not klv.skip():
+                    klvlist.append(klv)
+                    if self.verbose == 3:
+                        print(klv)
                 else:
-                    # unknown label
-                    pass
-                    
-            offset += 8
-            if klv.type != 0:
-                offset += klv.padded_length
-                #print(">offset:%d length:%d padded:%d" % (offset, length, padded_length))
+                    if klv:
+                        print("Warning, skipping klv", klv)
+                    else:
+                        # unknown label
+                        pass
+
+                offset += 8
+                if klv.type != 0:
+                    offset += klv.padded_length
+                    #print(">offset:%d length:%d padded:%d" % (offset, length, padded_length))
+            except:
+                print("Could not decode")
+                break
 
         return(klvlist)

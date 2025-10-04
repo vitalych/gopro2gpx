@@ -1,5 +1,5 @@
 #
-# 17/02/2019 
+# 17/02/2019
 # Juan M. Casillas <juanm.casillas@gmail.com>
 # https://github.com/juanmcasillas/gopro2gpx.git
 #
@@ -8,9 +8,11 @@
 
 
 import struct
-import time
 import collections
 import copy
+
+from datetime import datetime
+from datetime import timezone
 
 maptype = { 'c': 'c',
 			'L': 'L',
@@ -24,7 +26,7 @@ maptype = { 'c': 'c',
 			'J': 'Q'
 	}
 
-  
+
 def map_type(type):
 	ctype = chr(type)
 	if ctype in maptype.keys():
@@ -32,7 +34,7 @@ def map_type(type):
 	return(ctype)
 
 
-XYZData = collections.namedtuple('XYZData',"y x z")	
+XYZData = collections.namedtuple('XYZData',"y x z")
 UNITData = collections.namedtuple("UNITData","lat lon alt speed speed3d")
 KARMAUNIT10Data = collections.namedtuple("KARMAUNIT10Data","A  Ah J degC V1 V2 V3 V4 s p1")
 KARMAUNIT15Data = collections.namedtuple("KARMAUNIT15Data","A  Ah J degC V1 V2 V3 V4 s p1 e1 e2 e3 e4 p2")
@@ -55,7 +57,7 @@ class LabelBase:
 class LabelEmpty(LabelBase):
 	def __init__(self):
 		LabelBase.__init__(self)
-	
+
 	def Build(self, klvdata):
 		if not klvdata.rawdata:
 			return None
@@ -77,13 +79,14 @@ class Label_TypeUTimeStamp(LabelBase):
 	def Build(self, klvdata):
 		s = klvdata.rawdata.decode('utf-8', errors='replace')
 		# 'yymmddhhmmss.sss'
+		print(s)
 		fmt = '%y%m%d%H%M%S.%f'
-		return time.strptime(s, fmt)
+		return datetime.strptime(s, fmt).replace(tzinfo=timezone.utc)
 
 class LabelDVID(LabelBase):
 	def __init__(self):
 		LabelBase.__init__(self)
-	
+
 class LabelTSMP(LabelBase):
 	def __init__(self):
 		LabelBase.__init__(self)
@@ -103,7 +106,7 @@ class LabelSIUN(Label_TypecString):
 class LabelSCAL(LabelBase):
 	def __init__(self):
 		LabelBase.__init__(self)
-	
+
 	def Build(self, klvdata):
 		"""
 		SCAL s 2 1 (when scaling a single item)
@@ -111,7 +114,7 @@ class LabelSCAL(LabelBase):
 		"""
 		if klvdata.repeat == 1:
 			return LabelBase.Build(self,klvdata)
-		
+
 		# if more than 1 item in repeat, return a list (GPS data)
 		stype = map_type(klvdata.type)
 		fmt = '>' + stype * klvdata.repeat
@@ -126,7 +129,7 @@ class LabelXYZData(LabelBase):
 	def Build(self, klvdata):
 		if klvdata.size != 6 and klvdata.size != 12:
 			raise Exception("Invalid length for ACCL packet")
-		
+
 		# we need to process the SCAL value to measure properly the DATA
 		stype = map_type(klvdata.type)
 		s = struct.Struct('>' + stype*3)
@@ -153,7 +156,7 @@ class LabelGYRO(LabelXYZData):
 
 class LabelGPSF(LabelBase):
 	"""
-	GPS Fix 1 Hz 
+	GPS Fix 1 Hz
 	Within the GPS stream: 0 - no lock, 2 or 3 - 2D or 3D Lock
 	"""
 	xlate = { 0: 'no lock (invalid GPS info)',
@@ -171,7 +174,7 @@ class LabelGPSU(Label_TypeUTimeStamp):
 	def __init__(self):
 		Label_TypeUTimeStamp.__init__(self)
 
-	
+
 class LabelGPSP(LabelBase):
 	"""
 	GPS Precision - Dilution of Precision (DOP x100), 1Hz
@@ -186,12 +189,12 @@ class LabelUNIT(LabelBase):
 		LabelBase.__init__(self)
 
 	def Build(self, klvdata):
-		# 5 fields of length 3	
+		# 5 fields of length 3
 		stype = map_type(klvdata.type)
 		fmt = '>' + ( (str(klvdata.size) + 's') * klvdata.repeat )
 		s = struct.Struct(fmt)
 		data_tuple = s.unpack_from(klvdata.rawdata)
-		
+
 		# if len(data_tuple) ==15:
 		# 	#karma drone uses more units
 		# 	#['A', 'Ah', 'J', 'degC', 'V', 'V', 'V', 'V', 's', '%', '', '', '', '', '%']
@@ -201,7 +204,7 @@ class LabelUNIT(LabelBase):
 		# 	data = KARMAUNIT10Data._make( map(lambda x: x.decode('utf-8').strip('\0'), data_tuple) )
 		# else:
 		if len(data_tuple) == 5:
-			data = UNITData._make( map(lambda x: x.decode('utf-8').strip('\0'), data_tuple) )			
+			data = UNITData._make( map(lambda x: x.decode('utf-8').strip('\0'), data_tuple) )
 		else:
 			data = None
 		return(data)
@@ -212,7 +215,7 @@ class LabelGPS5(LabelBase):
 
 	def Build(self, klvdata):
 		# we need to check the REPEAT command.
-		
+
 		# 5 fields of length 4 (l) x repeat
 
 		if not klvdata.rawdata:
@@ -238,8 +241,8 @@ class LabelGPRI(LabelBase):
 		UNIT c 3 10 {None} |b's\x00\x00degdegm'| [73 00 00 64 65 67 64 65 67 6d 00 00 6d 00 00 6d 00 00 6d 2f 73 64 65 67 00 00 00 00 00 00 00 00]
 		TYPE c 1 10 {b'JlllSSSSBB'} |b'JlllSSSSBB'| [4a 6c 6c 6c 53 53 53 53 42 42 00 00]
 		SCAL l 4 10 {(1000000, 10000000, 10000000, 1000, 100, 100, 100, 100, 1, 1)} |b'\x00\x0fB@\x00\x98\x96\x80\x00\x98'| [00 0f 42 40 00 98 96 80 00 98 96 80 00 00 03 e8 00 00 00 64 00 00 00 64 00 00 00 64 00 00 00 64 00 00 00 01 00 00 00 01]
-		GPRI ? 30 4 {b'\x00\x00\x00\x00\tI\xb4\xde\x13\xbe'} |b'\x00\x00\x00\x00\tI\xb4\xde\x13\xbe'| [	
-		
+		GPRI ? 30 4 {b'\x00\x00\x00\x00\tI\xb4\xde\x13\xbe'} |b'\x00\x00\x00\x00\tI\xb4\xde\x13\xbe'| [
+
 		"""
 		karma_type = 'JlllSSSSBB'
 		s_karma_type = "".join( [map_type(ord(x)) for x in karma_type ])
@@ -263,7 +266,7 @@ class LabelSYST(LabelBase):
 
 	def Build(self, klvdata):
 		"""
-		karma time 
+		karma time
 		UNIT c 1 2 {None} |b'ss\x00\x00'| [73 73 00 00]
 		TYPE c 1 2 {b'JJ\x00\x00'} |b'JJ\x00\x00'| [4a 4a 00 00]
 		SCAL l 4 2 {(1000000, 1000)} |b'\x00\x0fB@\x00\x00\x03\xe8'| [00 0f 42 40 00 00 03 e8]
@@ -285,9 +288,9 @@ class LabelTMPC(LabelBase):
 	def __init__(self):
 		LabelBase.__init__(self)
 
-skip_labels = [ 
-	#"TIMO", "YAVG", "ISOE", "FACE", "SHUT", "WBAL", "WRGB", "UNIF", "FCNM", 
-	#"FWVS", "KBAT", "ATTD",	"GLPI",	"VFRH",	"BPOS",	"ATTR",	"SIMU",	"ESCS",	"SCPR",	"LNED",	"CYTS",	"CSEN" 
+skip_labels = [
+	#"TIMO", "YAVG", "ISOE", "FACE", "SHUT", "WBAL", "WRGB", "UNIF", "FCNM",
+	#"FWVS", "KBAT", "ATTD",	"GLPI",	"VFRH",	"BPOS",	"ATTR",	"SIMU",	"ESCS",	"SCPR",	"LNED",	"CYTS",	"CSEN"
 ]
 
 labels = {
@@ -329,15 +332,15 @@ labels = {
 		"ORIN" : Label_TypecString,
 		"ALLD" : LabelEmpty,
 		"ORIO" : Label_TypecString,
-  
+
 		#gopro8 fix
         "GPSA" : LabelEmpty, ## Unknown GPS data        ## New for Hero8?
-        "IORI" : LabelEmpty, ## Image Orientation       ## New for Hero8?        
-        "CORI" : LabelEmpty, ## Camera Orientation      ## New for Hero8?        
-        "GRAV" : LabelEmpty, ## Gravity Vector          ## New for Hero8?            
-        "WNDM" : LabelEmpty, ## Window Processing       ## New for Hero8?         
-        "MWET" : LabelEmpty, ## Microphone Wet          ## New for Hero8?   
-        "AALP" : LabelEmpty, ## AGC Audio Level         ## New for Hero8?		
+        "IORI" : LabelEmpty, ## Image Orientation       ## New for Hero8?
+        "CORI" : LabelEmpty, ## Camera Orientation      ## New for Hero8?
+        "GRAV" : LabelEmpty, ## Gravity Vector          ## New for Hero8?
+        "WNDM" : LabelEmpty, ## Window Processing       ## New for Hero8?
+        "MWET" : LabelEmpty, ## Microphone Wet          ## New for Hero8?
+        "AALP" : LabelEmpty, ## AGC Audio Level         ## New for Hero8?
 
         # not defined in document
         "YAVG" : LabelEmpty,

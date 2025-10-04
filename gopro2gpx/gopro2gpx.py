@@ -10,6 +10,8 @@
 
 import argparse
 import array
+import calendar
+import json
 import os
 import platform
 import re
@@ -46,22 +48,38 @@ def BuildGPSPoints(data, skip=False):
         'ok': 0,
         'badfix': 0,
         'badfixskip': 0,
-        'empty' : 0
+        'empty' : 0,
+        'gps5': 0,
     }
+
+    gps_fix_info = []
 
     GPSFIX = 0 # no lock.
     for d in data:
-        
+
         if d.fourCC == 'SCAL':
             SCAL = d.data
         elif d.fourCC == 'GPSU':
             GPSU = d.data
         elif d.fourCC == 'GPSF':
             if d.data != GPSFIX:
-                print("GPSFIX change to %s [%s]" % (d.data,fourCC.LabelGPSF.xlate[d.data]))
+                if d.data in fourCC.LabelGPSF.xlate:
+                    print("GPSFIX change to %s [%s]" % (d.data,fourCC.LabelGPSF.xlate[d.data]))
             GPSFIX = d.data
         elif d.fourCC == 'GPS5':
             # we have to use the REPEAT value.
+            print(GPSU)
+            if not GPSU:
+                continue
+
+            ts = calendar.timegm(GPSU.timetuple())
+            fixinfo = {
+                'ok': False,
+                'timestamp': int(ts),
+                'timestamp_str': str(GPSU.isoformat())
+            }
+
+            stats['gps5'] += 1
 
             for item in d.data:
 
@@ -70,25 +88,29 @@ def BuildGPSPoints(data, skip=False):
                     stats['empty'] += 1
                     continue
 
-                if GPSFIX == 0:
+                if GPSFIX < 3:
                     stats['badfix'] += 1
                     if skip:
-                        print("Warning: Skipping point due GPSFIX==0")
+                        print("Warning: Skipping point due GPSFIX<3")
                         stats['badfixskip'] += 1
                         continue
 
+                fixinfo['ok'] = True
+
                 retdata = [ float(x) / float(y) for x,y in zip( item._asdict().values() ,list(SCAL) ) ]
-                
 
                 gpsdata = fourCC.GPSData._make(retdata)
-                p = gpshelper.GPSPoint(gpsdata.lat, gpsdata.lon, gpsdata.alt, datetime.fromtimestamp(time.mktime(GPSU)), gpsdata.speed)
+                p = gpshelper.GPSPoint(gpsdata.lat, gpsdata.lon, gpsdata.alt, GPSU, gpsdata.speed)
                 points.append(p)
                 stats['ok'] += 1
+
+            gps_fix_info.append(fixinfo)
 
         elif d.fourCC == 'SYST':
             data = [ float(x) / float(y) for x,y in zip( d.data._asdict().values() ,list(SCAL) ) ]
             if data[0] != 0 and data[1] != 0:
                 SYST = fourCC.SYSTData._make(data)
+                print(f"{SYST.seconds} {SYST.miliseconds}")
 
 
         elif d.fourCC == 'GPRI':
@@ -99,10 +121,10 @@ def BuildGPSPoints(data, skip=False):
                 stats['empty'] += 1
                 continue
 
-            if GPSFIX == 0:
+            if GPSFIX < 3:
                 stats['badfix'] += 1
                 if skip:
-                    print("Warning: Skipping point due GPSFIX==0")
+                    print("Warning: Skipping point due GPSFIX<3")
                     stats['badfixskip'] += 1
                     continue
 
@@ -110,10 +132,10 @@ def BuildGPSPoints(data, skip=False):
             gpsdata = fourCC.KARMAGPSData._make(data)
 
             if SYST.seconds != 0 and SYST.miliseconds != 0:
+                print(f">>> {SYST.seconds} {SYST.miliseconds}")
                 p = gpshelper.GPSPoint(gpsdata.lat, gpsdata.lon, gpsdata.alt, datetime.fromtimestamp(SYST.miliseconds), gpsdata.speed)
                 points.append(p)
                 stats['ok'] += 1
-
 
 
 
@@ -124,9 +146,10 @@ def BuildGPSPoints(data, skip=False):
     print("- Ok:              %5d" % stats['ok'])
     print("- GPSFIX=0 (bad):  %5d (skipped: %d)" % (stats['badfix'], stats['badfixskip']))
     print("- Empty (No data): %5d" % stats['empty'])
+    print("- gps5 :           %5d" % stats['gps5'])
     print("Total points:      %5d" % total_points)
     print("--------------------------")
-    return(points)
+    return(points, gps_fix_info)
 
 def parseArgs():
     parser = argparse.ArgumentParser()
@@ -151,11 +174,14 @@ def main():
 
     # build some funky tracks from camera GPS
 
-    points = BuildGPSPoints(data, skip=args.skip)
+    points, gps_fix_info = BuildGPSPoints(data, skip=args.skip)
 
     if len(points) == 0:
         print("Can't create file. No GPS info in %s. Exitting" % args.file)
         sys.exit(0)
+
+    with open("%s.json" % args.outputfile , "w+") as fd:
+        fd.write(json.dumps(gps_fix_info, indent=4, sort_keys=True))
 
     kml = gpshelper.generate_KML(points)
     with open("%s.kml" % args.outputfile , "w+") as fd:
